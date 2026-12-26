@@ -1,0 +1,33 @@
+VANGUARDIA BOT - INSTALACION RAPIDA
+
+1) Discord Developer Portal:
+   - Crear aplicación y bot.
+   - Activar SERVER MEMBERS INTENT.
+   - Invitar con scopes bot + applications.commands.
+   - Permisos: View Channels, Send Messages, Embed Links, Attach Files,
+     Read Message History, Add Reactions.
+
+2) Supabase:
+   - SQL Editor -> ejecutar TODO sql/01_vanguardia_bot.sql.
+   - Copiar Project URL y service_role key.
+
+3) Railway:
+   - Deploy desde repositorio GitHub con este proyecto.
+   - Añadir variables:
+     DISCORD_TOKEN
+     SUPABASE_URL
+     SUPABASE_SERVICE_ROLE_KEY
+     DEFAULT_TIMEZONE=Europe/Madrid
+     BRAND_NAME=LA VANGUARDIA
+     BRAND_SIGNATURE=COMANDO VIPER · LA VANGUARDIA
+
+4) Discord:
+   - /setup y configurar canales y roles.
+   - /estadisticas para probar la gráfica.
+   - /anuncio para probar un comunicado.
+
+IMPORTANTE:
+- Nunca publiques el token ni la service_role key.
+- Las estadísticas empiezan cuando el bot está instalado y activo.
+- Los DMs dependen de la privacidad del usuario.
+Consulta README.md para la guía completa.
