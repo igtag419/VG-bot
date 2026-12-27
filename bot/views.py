@@ -2,141 +2,176 @@ import discord
 from discord import ui
 from .database import Database
 
+
 def is_config_admin(member: discord.Member, settings: dict) -> bool:
     if member.guild_permissions.administrator or member.guild_permissions.manage_guild:
         return True
     allowed = {int(x) for x in (settings.get("admin_role_ids") or [])}
     return any(role.id in allowed for role in member.roles)
 
+
+class RolePickerView(ui.View):
+    """Selector paginado que enumera los roles normales del servidor sin depender del RoleSelect nativo."""
+    def __init__(self, db, guild: discord.Guild, setting_key: str, title: str):
+        super().__init__(timeout=240)
+        self.db, self.guild, self.setting_key, self.title = db, guild, setting_key, title
+        self.roles = sorted([r for r in guild.roles if not r.is_default() and not r.managed], key=lambda r: r.position, reverse=True)
+        self.selected = {int(x) for x in (db.get_settings(guild.id).get(setting_key) or [])}
+        self.page = 0
+        self.pages = max(1, (len(self.roles) + 24) // 25)
+        self._refresh()
+
+    def _refresh(self):
+        self.clear_items()
+        start = self.page * 25
+        page_roles = self.roles[start:start + 25]
+        options = [discord.SelectOption(label=r.name[:100], value=str(r.id), default=r.id in self.selected, description=f"ID: {r.id}") for r in page_roles]
+        if options:
+            select = ui.Select(placeholder=f"{self.title} · Página {self.page + 1}/{self.pages}", min_values=0, max_values=len(options), options=options, row=0)
+            select.callback = self._select_callback
+            self.add_item(select)
+        prev = ui.Button(label="Anterior", style=discord.ButtonStyle.secondary, disabled=self.page == 0, row=1)
+        prev.callback = self._prev
+        self.add_item(prev)
+        nxt = ui.Button(label="Siguiente", style=discord.ButtonStyle.secondary, disabled=self.page >= self.pages - 1, row=1)
+        nxt.callback = self._next
+        self.add_item(nxt)
+        save = ui.Button(label="Guardar selección", style=discord.ButtonStyle.success, row=1)
+        save.callback = self._save
+        self.add_item(save)
+
+    async def _select_callback(self, interaction: discord.Interaction):
+        visible_ids = {r.id for r in self.roles[self.page * 25:(self.page + 1) * 25]}
+        self.selected.difference_update(visible_ids)
+        self.selected.update(int(v) for v in interaction.data.get("values", []))
+        self._refresh()
+        await interaction.response.edit_message(content=self._description(), view=self)
+
+    async def _prev(self, interaction):
+        self.page = max(0, self.page - 1); self._refresh()
+        await interaction.response.edit_message(content=self._description(), view=self)
+
+    async def _next(self, interaction):
+        self.page = min(self.pages - 1, self.page + 1); self._refresh()
+        await interaction.response.edit_message(content=self._description(), view=self)
+
+    async def _save(self, interaction):
+        valid = {r.id for r in self.roles}
+        chosen = sorted(self.selected.intersection(valid))
+        self.db.save_settings(self.guild.id, **{self.setting_key: [str(x) for x in chosen]})
+        await interaction.response.edit_message(content=f"Selección guardada: **{len(chosen)} roles**.", view=None)
+
+    def _description(self):
+        return f"**{self.title}**\nSeleccionados: {len(self.selected)} · Página {self.page + 1}/{self.pages}. Marca los roles de esta página y pulsa Guardar selección cuando termines."
+
+
 class SetupHome(ui.View):
     def __init__(self, db: Database, guild_id: int, owner_id: int):
-        super().__init__(timeout=300)
-        self.db, self.guild_id, self.owner_id = db, guild_id, owner_id
+        super().__init__(timeout=300); self.db, self.guild_id, self.owner_id = db, guild_id, owner_id
 
-    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+    async def interaction_check(self, interaction):
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Este panel pertenece a otro administrador.", ephemeral=True)
-            return False
+            await interaction.response.send_message("Este panel pertenece a otro administrador.", ephemeral=True); return False
         return True
 
     @ui.button(label="Estadísticas", emoji="📊", style=discord.ButtonStyle.primary, row=0)
-    async def stats(self, interaction: discord.Interaction, button: ui.Button):
-        await interaction.response.send_message(
-            "Selecciona el canal donde se publicarán los informes estadísticos.",
-            view=StatsChannelView(self.db, self.guild_id), ephemeral=True
-        )
+    async def stats(self, interaction, button):
+        await interaction.response.send_message("Selecciona el canal donde se publicarán los informes estadísticos.", view=StatsChannelView(self.db, self.guild_id), ephemeral=True)
 
     @ui.button(label="Anuncios", emoji="📢", style=discord.ButtonStyle.primary, row=0)
-    async def announcements(self, interaction: discord.Interaction, button: ui.Button):
-        await interaction.response.send_message(
-            "Configura el canal de anuncios y los roles que podrán ser mencionados.",
-            view=AnnouncementSetupView(self.db, self.guild_id), ephemeral=True
-        )
+    async def announcements(self, interaction, button):
+        await interaction.response.send_message("Configura el canal de anuncios y los roles que podrán ser mencionados.", view=AnnouncementSetupView(self.db, self.guild_id), ephemeral=True)
 
     @ui.button(label="Bienvenida", emoji="👋", style=discord.ButtonStyle.primary, row=1)
-    async def welcome(self, interaction: discord.Interaction, button: ui.Button):
-        settings = self.db.get_settings(self.guild_id)
-        enabled = bool(settings.get("welcome_enabled", True))
-        await interaction.response.send_message(
-            f"Estado actual: **{'Activada' if enabled else 'Desactivada'}**. "
-            "Usa los controles para cambiarlo y elegir el canal de soporte.",
-            view=WelcomeSetupView(self.db, self.guild_id), ephemeral=True
-        )
+    async def welcome(self, interaction, button):
+        settings = self.db.get_settings(self.guild_id); enabled = bool(settings.get("welcome_enabled", True))
+        await interaction.response.send_message(f"Estado actual: **{'Activada' if enabled else 'Desactivada'}**.", view=WelcomeSetupView(self.db, self.guild_id), ephemeral=True)
 
     @ui.button(label="Permisos", emoji="🛡️", style=discord.ButtonStyle.secondary, row=1)
-    async def permissions(self, interaction: discord.Interaction, button: ui.Button):
-        await interaction.response.send_message(
-            "Selecciona los roles que podrán administrar este bot.",
-            view=AdminRolesView(self.db, self.guild_id), ephemeral=True
-        )
+    async def permissions(self, interaction, button):
+        await interaction.response.send_message("Selecciona los roles que podrán administrar este bot.", view=AdminRolesView(self.db, self.guild_id), ephemeral=True)
+
+    @ui.button(label="Eventos", emoji="📅", style=discord.ButtonStyle.primary, row=2)
+    async def events(self, interaction, button):
+        await interaction.response.send_message("Configura los dos canales del cronograma, los roles mencionados y los oficiales autorizados para publicar eventos.", view=EventSetupView(self.db, self.guild_id), ephemeral=True)
 
     @ui.button(label="Ver configuración", emoji="⚙️", style=discord.ButtonStyle.secondary, row=2)
-    async def summary(self, interaction: discord.Interaction, button: ui.Button):
+    async def summary(self, interaction, button):
         s = self.db.get_settings(self.guild_id)
-        def channel(cid):
-            return f"<#{cid}>" if cid else "No configurado"
-        roles = ", ".join(f"<@&{r}>" for r in (s.get("announcement_role_ids") or [])) or "Ninguno"
-        admins = ", ".join(f"<@&{r}>" for r in (s.get("admin_role_ids") or [])) or "Administradores nativos"
+        def channel(cid): return f"<#{cid}>" if cid else "No configurado"
         embed = discord.Embed(title="Configuración de Vanguardia Bot", color=0xC6A84A)
         embed.add_field(name="Canal de estadísticas", value=channel(s.get("stats_channel_id")))
         embed.add_field(name="Canal de anuncios", value=channel(s.get("announcement_channel_id")))
-        embed.add_field(name="Roles mencionados", value=roles, inline=False)
+        embed.add_field(name="Roles de anuncios", value=self._roles(s.get("announcement_role_ids")), inline=False)
+        embed.add_field(name="Cronograma inicial", value=channel(s.get("event_schedule_channel_id")))
+        embed.add_field(name="Recordatorios de eventos", value=channel(s.get("event_channel_id")))
+        embed.add_field(name="Roles de eventos", value=self._roles(s.get("event_role_ids")), inline=False)
+        embed.add_field(name="Oficiales autorizados", value=self._roles(s.get("event_officer_role_ids")), inline=False)
         embed.add_field(name="Canal de soporte", value=channel(s.get("support_channel_id")))
-        embed.add_field(name="Roles administradores", value=admins, inline=False)
-        embed.add_field(name="Mensajes privados", value="Activados" if s.get("welcome_enabled", True) else "Desactivados")
+        embed.add_field(name="Roles administradores", value=self._roles(s.get("admin_role_ids")), inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
 
+    @staticmethod
+    def _roles(ids): return ", ".join(f"<@&{r}>" for r in (ids or [])) or "Ninguno"
+
+
 class StatsChannelView(ui.View):
-    def __init__(self, db, guild_id):
-        super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
+    def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
+    @ui.channel_select(placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
     async def choose(self, interaction, select):
-        self.db.save_settings(self.guild_id, stats_channel_id=str(select.values[0].id))
-        await interaction.response.send_message(f"Canal de estadísticas guardado: {select.values[0].mention}", ephemeral=True)
+        self.db.save_settings(self.guild_id, stats_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de estadísticas guardado: {select.values[0].mention}", ephemeral=True)
+
 
 class AnnouncementSetupView(ui.View):
-    def __init__(self, db, guild_id):
-        super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
+    def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
+    @ui.channel_select(placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
     async def choose_channel(self, interaction, select):
-        self.db.save_settings(self.guild_id, announcement_channel_id=str(select.values[0].id))
-        await interaction.response.send_message(f"Canal de anuncios guardado: {select.values[0].mention}", ephemeral=True)
-    @ui.select(cls=ui.RoleSelect, placeholder="Roles que se mencionarán en los anuncios", min_values=0, max_values=25, row=1)
-    async def choose_roles(self, interaction, select):
-        self.db.save_settings(self.guild_id, announcement_role_ids=[str(r.id) for r in select.values])
-        await interaction.response.send_message(
-            "Roles de notificación guardados: " + (", ".join(r.mention for r in select.values) or "ninguno"),
-            ephemeral=True
-        )
+        self.db.save_settings(self.guild_id, announcement_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de anuncios guardado: {select.values[0].mention}", ephemeral=True)
+    @ui.button(label="Seleccionar roles mencionados", style=discord.ButtonStyle.secondary, row=1)
+    async def choose_roles(self, interaction, button):
+        await interaction.response.send_message("Selecciona los roles. Puedes recorrer todas las páginas y guardar al terminar.", view=RolePickerView(self.db, interaction.guild, "announcement_role_ids", "Roles mencionados en anuncios"), ephemeral=True)
+
+
+class EventSetupView(ui.View):
+    def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
+    @ui.channel_select(placeholder="Canal donde se anuncia al programar", channel_types=[discord.ChannelType.text], row=0)
+    async def schedule_channel(self, interaction, select):
+        self.db.save_settings(self.guild_id, event_schedule_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de cronograma guardado: {select.values[0].mention}", ephemeral=True)
+    @ui.channel_select(placeholder="Canal del recordatorio 4 horas antes", channel_types=[discord.ChannelType.text], row=1)
+    async def event_channel(self, interaction, select):
+        self.db.save_settings(self.guild_id, event_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de recordatorios guardado: {select.values[0].mention}", ephemeral=True)
+    @ui.button(label="Roles que se mencionarán", style=discord.ButtonStyle.secondary, row=2)
+    async def roles(self, interaction, button):
+        await interaction.response.send_message("Selecciona los roles que recibirán las notificaciones de eventos.", view=RolePickerView(self.db, interaction.guild, "event_role_ids", "Roles mencionados en eventos"), ephemeral=True)
+    @ui.button(label="Oficiales autorizados", style=discord.ButtonStyle.secondary, row=2)
+    async def officers(self, interaction, button):
+        await interaction.response.send_message("Selecciona los rangos que podrán utilizar /evento y /programar-evento.", view=RolePickerView(self.db, interaction.guild, "event_officer_role_ids", "Oficiales autorizados"), ephemeral=True)
+
 
 class WelcomeMessageModal(ui.Modal, title="Editar mensaje de bienvenida"):
     def __init__(self, db, guild_id, current_message):
-        super().__init__(timeout=180)
-        self.db, self.guild_id = db, guild_id
-        self.message_input = ui.TextInput(
-            label="Texto del mensaje privado",
-            style=discord.TextStyle.paragraph,
-            default=current_message,
-            max_length=1800,
-            required=True
-        )
-        self.add_item(self.message_input)
-
-    async def on_submit(self, interaction: discord.Interaction):
-        self.db.save_settings(self.guild_id, welcome_message=str(self.message_input.value))
-        await interaction.response.send_message("Texto de bienvenida actualizado.", ephemeral=True)
+        super().__init__(timeout=180); self.db, self.guild_id = db, guild_id
+        self.message_input = ui.TextInput(label="Texto del mensaje privado", style=discord.TextStyle.paragraph, default=current_message, max_length=1800, required=True); self.add_item(self.message_input)
+    async def on_submit(self, interaction):
+        self.db.save_settings(self.guild_id, welcome_message=str(self.message_input.value)); await interaction.response.send_message("Texto de bienvenida actualizado.", ephemeral=True)
 
 
 class WelcomeSetupView(ui.View):
-    def __init__(self, db, guild_id):
-        super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
+    def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
     @ui.button(label="Activar", style=discord.ButtonStyle.success, row=0)
-    async def enable(self, interaction, button):
-        self.db.save_settings(self.guild_id, welcome_enabled=True)
-        await interaction.response.send_message("Mensajes de bienvenida activados.", ephemeral=True)
+    async def enable(self, interaction, button): self.db.save_settings(self.guild_id, welcome_enabled=True); await interaction.response.send_message("Mensajes de bienvenida activados.", ephemeral=True)
     @ui.button(label="Desactivar", style=discord.ButtonStyle.danger, row=0)
-    async def disable(self, interaction, button):
-        self.db.save_settings(self.guild_id, welcome_enabled=False)
-        await interaction.response.send_message("Mensajes de bienvenida desactivados.", ephemeral=True)
+    async def disable(self, interaction, button): self.db.save_settings(self.guild_id, welcome_enabled=False); await interaction.response.send_message("Mensajes de bienvenida desactivados.", ephemeral=True)
     @ui.button(label="Editar mensaje", style=discord.ButtonStyle.secondary, row=0)
     async def edit_message(self, interaction, button):
-        settings = self.db.get_settings(self.guild_id)
-        await interaction.response.send_modal(
-            WelcomeMessageModal(self.db, self.guild_id, settings.get("welcome_message") or
-                "Bienvenido a la vanguardia, por favor, para ser incorporado correctamente, vaya al canal de tickets/soporte y solicite la formación básica, atentamente Comando Viper, gracias.")
-        )
-    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
-    async def support_channel(self, interaction, select):
-        self.db.save_settings(self.guild_id, support_channel_id=str(select.values[0].id))
-        await interaction.response.send_message(f"Canal de soporte guardado: {select.values[0].mention}", ephemeral=True)
+        settings=self.db.get_settings(self.guild_id)
+        await interaction.response.send_modal(WelcomeMessageModal(self.db, self.guild_id, settings.get("welcome_message") or "Bienvenido a la vanguardia, por favor, para ser incorporado correctamente, vaya al canal de tickets/soporte y solicite la formación básica, atentamente Comando Viper, gracias."))
+    @ui.channel_select(placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
+    async def support_channel(self, interaction, select): self.db.save_settings(self.guild_id, support_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de soporte guardado: {select.values[0].mention}", ephemeral=True)
+
 
 class AdminRolesView(ui.View):
-    def __init__(self, db, guild_id):
-        super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.select(cls=ui.RoleSelect, placeholder="Roles autorizados para usar /setup y /anuncio", min_values=0, max_values=25)
-    async def choose(self, interaction, select):
-        self.db.save_settings(self.guild_id, admin_role_ids=[str(r.id) for r in select.values])
-        await interaction.response.send_message(
-            "Permisos guardados. Los administradores nativos de Discord siempre conservan acceso.",
-            ephemeral=True
-        )
+    def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
+    @ui.button(label="Seleccionar roles administradores", style=discord.ButtonStyle.secondary)
+    async def choose(self, interaction, button):
+        await interaction.response.send_message("Selecciona los roles que podrán administrar el bot.", view=RolePickerView(self.db, interaction.guild, "admin_role_ids", "Roles administradores"), ephemeral=True)

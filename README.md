@@ -126,3 +126,9 @@ vanguardia_bot/
 ├── requirements.txt
 └── run.py
 ```
+
+## Eventos y cronograma
+
+Ejecuta `sql/02_eventos.sql` una sola vez después del esquema inicial. En `/setup` > `Eventos`, configura el canal de cronograma (publicación inmediata al programar), el canal de eventos (recordatorio automático cuatro horas antes), los roles mencionados y los rangos de oficiales autorizados.
+
+Comandos: `/evento`, `/programar-evento` y `/mis-eventos-programados`. La fecha se introduce como `AAAA-MM-DD HH:MM` en la zona `Europe/Madrid` (o la zona horaria configurada en el servidor). El servicio de Railway debe permanecer activo y ejecutarse con una sola réplica.

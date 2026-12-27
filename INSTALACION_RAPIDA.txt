@@ -31,3 +31,21 @@ IMPORTANTE:
 - Las estadísticas empiezan cuando el bot está instalado y activo.
 - Los DMs dependen de la privacidad del usuario.
 Consulta README.md para la guía completa.
+
+ACTUALIZACIÓN: EVENTOS Y CRONOGRAMA
+1. Sustituye en GitHub todos los archivos del proyecto por los de este ZIP, conservando la carpeta raíz vanguardia_bot.
+2. En Supabase > SQL Editor ejecuta UNA SOLA VEZ el archivo sql/02_eventos.sql. No vuelvas a ejecutar 01_vanguardia_bot.sql.
+3. Espera a que Railway termine el despliegue.
+4. En Discord ejecuta /setup > Eventos y configura:
+   - Canal donde se publica el evento al programarlo (cronograma).
+   - Canal donde se publica el recordatorio cuatro horas antes.
+   - Roles que recibirán las menciones.
+   - Roles de oficiales autorizados para /evento y /programar-evento.
+5. Formato de fecha y hora: AAAA-MM-DD HH:MM, hora de Europe/Madrid.
+
+Comandos nuevos:
+- /evento: publicación inmediata de un evento en el canal de recordatorios/eventos.
+- /programar-evento: publica inmediatamente en el canal de cronograma y envía el segundo mensaje al faltar cuatro horas.
+- /mis-eventos-programados: consulta eventos futuros pendientes.
+
+El bot debe permanecer encendido en Railway para ejecutar los recordatorios. Usa una sola réplica del servicio para evitar procesos de comprobación duplicados.
