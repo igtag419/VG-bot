@@ -142,4 +142,4 @@ En `/setup` → `Eventos` puedes elegir la región horaria que se utilizará par
 
 ## Documentos paginados (anuncios y eventos)
 
-Los anuncios y eventos se publican con los pings configurados y un botón **Abrir documento**. Cada miembro abre una copia efímera privada del documento y puede avanzar o retroceder páginas sin modificar la vista de otros miembros. La tipografía se mantiene fija; el texto sobrante se distribuye en páginas adicionales.
+Los anuncios y eventos muestran directamente la primera página en el canal, con controles de navegación debajo. Cada miembro puede continuar desde la segunda página en una copia efímera privada y avanzar o retroceder sin modificar la vista de otros miembros. La tipografía se mantiene fija; el texto sobrante se distribuye en páginas adicionales.

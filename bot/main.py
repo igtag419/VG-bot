@@ -7,7 +7,7 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from .config import DISCORD_TOKEN, LOGO_PATH, BRAND_NAME, BRAND_SIGNATURE, validate_config
 from .database import Database
-from .views import SetupHome, DocumentOpenView, is_config_admin
+from .views import SetupHome, PublicDocumentView, is_config_admin
 from .graphics import monthly_chart, announcement_pages, event_pages
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
@@ -62,7 +62,8 @@ async def publish_event_message(channel, guild, title, description, settings, sc
     pages = await asyncio.to_thread(event_pages, title, description, scheduled)
     return await channel.send(
         content=content,
-        view=DocumentOpenView(pages, "evento_vanguardia.png"),
+        file=discord.File(__import__("io").BytesIO(pages[0]), filename="evento_vanguardia.png"),
+        view=PublicDocumentView(pages, "evento_vanguardia.png"),
         allowed_mentions=allowed,
     )
 
@@ -268,8 +269,8 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
         pages = await asyncio.to_thread(announcement_pages, titulo, mensaje)
-        await channel.send(content=content, view=DocumentOpenView(pages, "comunicado_vanguardia.png"), allowed_mentions=allowed)
-        await interaction.followup.send(f"Comunicado publicado correctamente en {channel.mention}. Los lectores podrán abrirlo y pasar las páginas de forma privada.", ephemeral=True)
+        await channel.send(content=content, file=discord.File(__import__("io").BytesIO(pages[0]), filename="comunicado_vanguardia.png"), view=PublicDocumentView(pages, "comunicado_vanguardia.png"), allowed_mentions=allowed)
+        await interaction.followup.send(f"Comunicado publicado correctamente en {channel.mention}. La primera página ya está visible; cada lector puede continuar de forma privada con los controles de navegación.", ephemeral=True)
     except Exception:
         log.exception("Error publicando anuncio")
         await interaction.followup.send("No se pudo publicar el anuncio. Comprueba los permisos del bot en el canal.", ephemeral=True)

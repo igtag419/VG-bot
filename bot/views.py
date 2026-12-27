@@ -201,19 +201,33 @@ class AdminRolesView(ui.View):
         await interaction.response.send_message("Selecciona los roles que podrán administrar el bot.", view=RolePickerView(self.db, interaction.guild, "admin_role_ids", "Roles administradores"), ephemeral=True)
 
 
-class DocumentOpenView(ui.View):
-    """Public entry button; each reader receives a private, independently navigable copy."""
+class PublicDocumentView(ui.View):
+    """Public first page; each reader starts a private, independently navigable copy."""
     def __init__(self, pages, filename: str):
         super().__init__(timeout=7 * 24 * 60 * 60)
         self.pages = pages
         self.filename = filename
 
-    @ui.button(label="Abrir documento", emoji="📖", style=discord.ButtonStyle.primary)
-    async def open_document(self, interaction: discord.Interaction, button: ui.Button):
-        view = PrivateDocumentView(self.pages, self.filename, interaction.user.id, 0)
+        previous = ui.Button(
+            label="Anterior", emoji="◀️",
+            style=discord.ButtonStyle.secondary, disabled=True
+        )
+        following = ui.Button(
+            label="Siguiente", emoji="▶️",
+            style=discord.ButtonStyle.primary, disabled=len(pages) <= 1
+        )
+        following.callback = self._open_private_navigation
+        self.add_item(previous)
+        self.add_item(following)
+
+    async def _open_private_navigation(self, interaction: discord.Interaction):
+        import io
+        # The public first page remains untouched. Each click creates a separate
+        # ephemeral paginator starting at page 2 for the interacting member.
+        view = PrivateDocumentView(self.pages, self.filename, interaction.user.id, 1)
         await interaction.response.send_message(
             content=view.status(),
-            file=discord.File(__import__("io").BytesIO(self.pages[0]), filename=self.filename),
+            file=discord.File(io.BytesIO(self.pages[1]), filename=self.filename),
             view=view,
             ephemeral=True,
         )
@@ -231,7 +245,7 @@ class PrivateDocumentView(ui.View):
 
     async def interaction_check(self, interaction: discord.Interaction):
         if interaction.user.id != self.owner_id:
-            await interaction.response.send_message("Este documento pertenece a otra persona. Pulsa «Abrir documento» para obtener tu propia copia.", ephemeral=True)
+            await interaction.response.send_message("Esta navegación privada pertenece a otra persona. Cada miembro dispone de su propia copia.", ephemeral=True)
             return False
         return True
 
