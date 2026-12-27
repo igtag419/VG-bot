@@ -132,91 +132,70 @@ def _save(canvas):
 
 
 def announcement_card(title: str, message: str) -> io.BytesIO:
-    """Vertical black-and-gold announcement sheet; height expands to fit all copy."""
-    width = 1200
-    margin = 92
-    label_font, title_font, body_font, footer_font = _font(24, True), _font(52, True), _font(32), _font(21)
+    """Vertical black-and-gold announcement sheet with large, readable, untruncated copy."""
+    width = 1400
+    margin = 112
+    label_font, title_font, body_font, footer_font = _font(30, True), _font(70, True), _font(52), _font(27)
     scratch = Image.new("RGB", (width, 100), "#17191d")
     measure = ImageDraw.Draw(scratch)
     title_lines = _wrap(measure, title, title_font, width - 2 * margin)
     body_lines = _wrap(measure, message, body_font, width - 2 * margin)
-    title_line_h, body_line_h = 70, 52
-    top = 88
-    body_start = top + 166 + len(title_lines) * title_line_h
-    footer_y = body_start + len(body_lines) * body_line_h + 105
-    height = max(1450, footer_y + 105)
+    title_line_h, body_line_h = 90, 76
+    top = 100
+    body_start = top + 190 + len(title_lines) * title_line_h
+    footer_y = body_start + len(body_lines) * body_line_h + 115
+    height = max(1750, footer_y + 125)
     canvas, draw = _background(width, height)
     draw.text((margin, top), BRAND_NAME.upper(), font=label_font, fill="#d8c17a")
-    draw.line((margin, top + 45, width - margin, top + 45), fill="#a88c42", width=2)
-    y = top + 100
+    draw.line((margin, top + 55, width - margin, top + 55), fill="#a88c42", width=3)
+    y = top + 120
     for line in title_lines:
         draw.text((margin, y), line, font=title_font, fill="#f3e7bd")
         y += title_line_h
-    y += 24
+    y += 30
     draw.line((margin, y, width - margin, y), fill="#6c5a31", width=2)
-    y += 42
+    y += 55
     for line in body_lines:
         draw.text((margin, y), line, font=body_font, fill="#e6e2d7")
         y += body_line_h
-    footer_y = height - 125
-    draw.line((margin, footer_y, width - margin, footer_y), fill="#6c5a31", width=1)
-    draw.text((margin, footer_y + 28), BRAND_SIGNATURE, font=footer_font, fill="#d8c17a")
+    footer_y = height - 145
+    draw.line((margin, footer_y, width - margin, footer_y), fill="#6c5a31", width=2)
+    draw.text((margin, footer_y + 35), BRAND_SIGNATURE, font=footer_font, fill="#d8c17a")
     return _save(canvas)
 
-
 def event_card(title: str, message: str, scheduled: bool = False) -> io.BytesIO:
-    """Horizontal black-and-gold event sheet. Date/time are deliberately sent separately in the schedule."""
-    width = 2400
-    margin = 120
-    label_font, title_font = _font(26, True), _font(58, True)
-    body_font, footer_font = _font(26), _font(21)
+    """Large horizontal black-and-gold event sheet; all copy stays readable and visible."""
+    width = 2000
+    margin = 130
+    label_font, title_font = _font(32, True), _font(78, True)
+    body_font, footer_font = _font(50), _font(27)
     scratch = Image.new("RGB", (width, 100), "#17191d")
     measure = ImageDraw.Draw(scratch)
     title_lines = _wrap(measure, title, title_font, width - 2 * margin)
-    top = 82
-    title_start = 218
-    title_end = title_start + len(title_lines) * 76
-    body_top = title_end + 52
-    inner_width = width - 2 * margin
-    one_column = _wrap(measure, message, body_font, inner_width)
-    multi_column = len(one_column) > 13
-    if multi_column:
-        column_gap = 48
-        column_width = (inner_width - 2 * column_gap) // 3
-        all_lines = _wrap(measure, message, body_font, column_width)
-        chunk = (len(all_lines) + 2) // 3
-        columns = [all_lines[i * chunk:(i + 1) * chunk] for i in range(3)]
-        body_line_h = 43
-        body_height = max((len(column) for column in columns), default=0) * body_line_h
-    else:
-        columns = [one_column]
-        column_width = inner_width
-        body_line_h = 50
-        body_height = len(one_column) * body_line_h
-    footer_y = body_top + body_height + 95
-    height = max(850, footer_y + 110)
+    body_lines = _wrap(measure, message, body_font, width - 2 * margin)
+    top = 95
+    title_start = 255
+    title_line_h = 92
+    body_top = title_start + len(title_lines) * title_line_h + 70
+    body_line_h = 76
+    body_height = len(body_lines) * body_line_h
+    footer_y = body_top + body_height + 100
+    height = max(1120, footer_y + 140)
     canvas, draw = _background(width, height)
     draw.text((margin, top), BRAND_NAME.upper(), font=footer_font, fill="#d8c17a")
     label = "CRONOGRAMA OFICIAL" if scheduled else "CONVOCATORIA OFICIAL"
-    draw.text((margin, 132), label, font=label_font, fill="#d8c17a")
-    draw.line((margin, 178, width - margin, 178), fill="#a88c42", width=2)
+    draw.text((margin, 155), label, font=label_font, fill="#d8c17a")
+    draw.line((margin, 215, width - margin, 215), fill="#a88c42", width=3)
     y = title_start
     for line in title_lines:
         draw.text((margin, y), line, font=title_font, fill="#f3e7bd")
-        y += 76
-    if multi_column:
-        x_positions = [margin + i * (column_width + 48) for i in range(3)]
-        for col_index, lines in enumerate(columns):
-            y = body_top
-            for line in lines:
-                draw.text((x_positions[col_index], y), line, font=body_font, fill="#e6e2d7")
-                y += body_line_h
-    else:
-        y = body_top
-        for line in columns[0]:
-            draw.text((margin, y), line, font=body_font, fill="#e6e2d7")
-            y += body_line_h
-    footer_y = body_top + body_height + 55
-    draw.line((margin, footer_y, width - margin, footer_y), fill="#6c5a31", width=1)
-    draw.text((margin, footer_y + 25), BRAND_SIGNATURE, font=footer_font, fill="#d8c17a")
+        y += title_line_h
+    y = body_top
+    for line in body_lines:
+        draw.text((margin, y), line, font=body_font, fill="#e6e2d7")
+        y += body_line_h
+    footer_y = body_top + body_height + 60
+    draw.line((margin, footer_y, width - margin, footer_y), fill="#6c5a31", width=2)
+    draw.text((margin, footer_y + 30), BRAND_SIGNATURE, font=footer_font, fill="#d8c17a")
     return _save(canvas)
+
