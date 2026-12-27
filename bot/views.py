@@ -140,9 +140,9 @@ class EventSetupView(ui.View):
     @ui.select(cls=ui.ChannelSelect, placeholder="Canal del recordatorio 4 horas antes", channel_types=[discord.ChannelType.text], row=1)
     async def event_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, event_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de recordatorios guardado: {select.values[0].mention}", ephemeral=True)
-    @ui.button(label="Roles que se mencionarán", style=discord.ButtonStyle.secondary, row=2)
+    @ui.button(label="Roles que recibirán ping", style=discord.ButtonStyle.secondary, row=2)
     async def roles(self, interaction, button):
-        await interaction.response.send_message("Selecciona los roles que recibirán las notificaciones de eventos.", view=RolePickerView(self.db, interaction.guild, "event_role_ids", "Roles mencionados en eventos"), ephemeral=True)
+        await interaction.response.send_message("Selecciona los rangos que recibirán ping tanto en /evento como en las publicaciones del cronograma y el aviso de cuatro horas. Esta selección se aplica a las tres publicaciones.", view=RolePickerView(self.db, interaction.guild, "event_role_ids", "Roles que recibirán ping en eventos y cronograma"), ephemeral=True)
     @ui.button(label="Oficiales autorizados", style=discord.ButtonStyle.secondary, row=2)
     async def officers(self, interaction, button):
         await interaction.response.send_message("Selecciona los rangos que podrán utilizar /evento y /programar-evento.", view=RolePickerView(self.db, interaction.guild, "event_officer_role_ids", "Oficiales autorizados"), ephemeral=True)

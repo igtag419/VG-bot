@@ -7,7 +7,7 @@ from discord.ext import commands, tasks
 from .config import DISCORD_TOKEN, LOGO_PATH, BRAND_NAME, BRAND_SIGNATURE, validate_config
 from .database import Database
 from .views import SetupHome, is_config_admin
-from .graphics import monthly_chart, announcement_card
+from .graphics import monthly_chart, announcement_card, event_card
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 log = logging.getLogger("vanguardia")
@@ -36,9 +36,9 @@ def has_event_permission(member: discord.Member, settings: dict) -> bool:
     return bool(allowed) and any(role.id in allowed for role in member.roles)
 
 
-def event_roles(guild: discord.Guild, settings: dict):
+def event_roles(guild: discord.Guild, settings: dict, role_ids=None):
     roles = []
-    for raw_id in settings.get("event_role_ids") or []:
+    for raw_id in (role_ids if role_ids is not None else settings.get("event_role_ids")) or []:
         try:
             role = guild.get_role(int(raw_id))
         except (TypeError, ValueError):
@@ -49,18 +49,36 @@ def event_roles(guild: discord.Guild, settings: dict):
 
 
 def event_embed(title: str, message: str, event_at: datetime, scheduled: bool = False):
-    embed = discord.Embed(title=title, description=message, color=0xC6A84A)
-    embed.add_field(name="Fecha y hora", value=f"<t:{int(event_at.timestamp())}:F>\n<t:{int(event_at.timestamp())}:R>", inline=False)
-    embed.set_author(name=f"{BRAND_NAME} · {'EVENTO PROGRAMADO' if scheduled else 'EVENTO OFICIAL'}")
+    embed = discord.Embed(
+        title=title,
+        description=message,
+        color=0xC6A84A,
+    )
+    embed.add_field(
+        name="FECHA Y HORA",
+        value=f"<t:{int(event_at.timestamp())}:F>\n<t:{int(event_at.timestamp())}:R>",
+        inline=False,
+    )
+    embed.set_author(name=f"{BRAND_NAME} · {'CRONOGRAMA OFICIAL' if scheduled else 'CONVOCATORIA OFICIAL'}")
     embed.set_footer(text=BRAND_SIGNATURE)
     return embed
 
 
-async def publish_event_message(channel, guild, title, description, event_at, settings, scheduled=False):
-    roles = event_roles(guild, settings)
+async def publish_event_message(channel, guild, title, description, event_at, settings, scheduled=False, role_ids=None):
+    # La misma selección de roles se aplica a eventos inmediatos y a las dos
+    # publicaciones de un evento programado. En los programados se conserva
+    # la selección guardada al crearlos.
+    roles = event_roles(guild, settings, role_ids=role_ids)
     content = " ".join(role.mention for role in roles) or None
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
-    return await channel.send(content=content, embed=event_embed(title, description, event_at, scheduled), allowed_mentions=allowed)
+    # En Discord se publica únicamente el ping y el cartel adjunto: sin embed
+    # duplicado, miniatura ni texto repetido fuera de la imagen.
+    card = event_card(title, description, event_at, scheduled=scheduled)
+    return await channel.send(
+        content=content,
+        file=discord.File(card, filename="evento_vanguardia.png"),
+        allowed_mentions=allowed,
+    )
 
 
 @tasks.loop(seconds=30)
@@ -81,13 +99,13 @@ async def scheduled_event_worker():
                 if not item.get("schedule_sent"):
                     channel = guild.get_channel(int(item["schedule_channel_id"]))
                     if channel:
-                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True, role_ids=item.get("role_ids"))
                         db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], schedule_sent=True)
                 if not item.get("reminder_sent") and now < event_at and now >= event_at - timedelta(hours=4):
                     channel = guild.get_channel(int(item["event_channel_id"]))
                     if channel:
-                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True, role_ids=item.get("role_ids"))
                         db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], reminder_sent=True)
                 if now >= event_at:
@@ -248,18 +266,9 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
 
     mentions = " ".join(role.mention for role in roles)
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
-    embed = discord.Embed(title=titulo, description=mensaje, color=int(settings.get("brand_color") or 0xC6A84A))
-    embed.set_author(name=f"{BRAND_NAME} · COMUNICADO OFICIAL")
-    embed.set_footer(text=BRAND_SIGNATURE)
-    if LOGO_PATH.exists():
-        embed.set_thumbnail(url="attachment://emblema_vanguardia.png")
-
+    # Solo se envían las menciones configuradas y el cartel vertical adjunto.
+    # El texto íntegro del anuncio está renderizado dentro de la imagen.
     card = announcement_card(titulo, mensaje)
-    embed.set_image(url="attachment://comunicado_vanguardia.png")
-    files = [
-        discord.File(card, filename="comunicado_vanguardia.png"),
-        discord.File(LOGO_PATH, filename="emblema_vanguardia.png")
-    ] if LOGO_PATH.exists() else [discord.File(card, filename="comunicado_vanguardia.png")]
 
     # Discord renders normal URLs as clickable links. Event URLs are clickable too;
     # the calendar reaction is a visual cue, not an RSVP action.
@@ -268,7 +277,7 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
     content = mentions if mentions else None
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        posted = await channel.send(content=content, embed=embed, files=files, allowed_mentions=allowed)
+        posted = await channel.send(content=content, file=discord.File(card, filename="comunicado_vanguardia.png"), allowed_mentions=allowed)
         if event_link:
             try:
                 await posted.add_reaction("📅")
@@ -331,12 +340,12 @@ async def programar_evento(interaction: discord.Interaction, titulo: app_command
         saved = db.create_scheduled_event(interaction.guild_id, interaction.user.id, titulo, mensaje, event_at.astimezone(timezone.utc).isoformat(), schedule_channel.id, event_channel.id, [str(r.id) for r in event_roles(interaction.guild, settings)])
         if not saved:
             raise RuntimeError("Supabase no devolvió el evento creado")
-        schedule_post = await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+        schedule_post = await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True, role_ids=saved.get("role_ids"))
         db.schedule_message_deletion(interaction.guild_id, schedule_channel.id, schedule_post.id, (event_at + timedelta(hours=12)).isoformat())
         db.mark_event_stage(saved["id"], schedule_sent=True)
         # Si quedan cuatro horas o menos, el recordatorio se publica al programarlo; no se espera ni se duplica.
         if datetime.now(timezone.utc) >= event_at.astimezone(timezone.utc) - timedelta(hours=4):
-            reminder_post = await publish_event_message(event_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+            reminder_post = await publish_event_message(event_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True, role_ids=saved.get("role_ids"))
             db.schedule_message_deletion(interaction.guild_id, event_channel.id, reminder_post.id, (event_at + timedelta(hours=12)).isoformat())
             db.mark_event_stage(saved["id"], reminder_sent=True)
         await interaction.followup.send(f"Evento programado. Publicación inicial: {schedule_channel.mention}. Recordatorio: {event_channel.mention} cuando falten 4 horas.", ephemeral=True)
