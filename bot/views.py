@@ -69,7 +69,7 @@ class SetupHome(ui.View):
 class StatsChannelView(ui.View):
     def __init__(self, db, guild_id):
         super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.channel_select(placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
     async def choose(self, interaction, select):
         self.db.save_settings(self.guild_id, stats_channel_id=str(select.values[0].id))
         await interaction.response.send_message(f"Canal de estadísticas guardado: {select.values[0].mention}", ephemeral=True)
@@ -77,11 +77,11 @@ class StatsChannelView(ui.View):
 class AnnouncementSetupView(ui.View):
     def __init__(self, db, guild_id):
         super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.channel_select(placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
     async def choose_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, announcement_channel_id=str(select.values[0].id))
         await interaction.response.send_message(f"Canal de anuncios guardado: {select.values[0].mention}", ephemeral=True)
-    @ui.role_select(placeholder="Roles que se mencionarán en los anuncios", min_values=0, max_values=25, row=1)
+    @ui.select(cls=ui.RoleSelect, placeholder="Roles que se mencionarán en los anuncios", min_values=0, max_values=25, row=1)
     async def choose_roles(self, interaction, select):
         self.db.save_settings(self.guild_id, announcement_role_ids=[str(r.id) for r in select.values])
         await interaction.response.send_message(
@@ -125,7 +125,7 @@ class WelcomeSetupView(ui.View):
             WelcomeMessageModal(self.db, self.guild_id, settings.get("welcome_message") or
                 "Bienvenido a la vanguardia, por favor, para ser incorporado correctamente, vaya al canal de tickets/soporte y solicite la formación básica, atentamente Comando Viper, gracias.")
         )
-    @ui.channel_select(placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
     async def support_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, support_channel_id=str(select.values[0].id))
         await interaction.response.send_message(f"Canal de soporte guardado: {select.values[0].mention}", ephemeral=True)
@@ -133,7 +133,7 @@ class WelcomeSetupView(ui.View):
 class AdminRolesView(ui.View):
     def __init__(self, db, guild_id):
         super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.role_select(placeholder="Roles autorizados para usar /setup y /anuncio", min_values=0, max_values=25)
+    @ui.select(cls=ui.RoleSelect, placeholder="Roles autorizados para usar /setup y /anuncio", min_values=0, max_values=25)
     async def choose(self, interaction, select):
         self.db.save_settings(self.guild_id, admin_role_ids=[str(r.id) for r in select.values])
         await interaction.response.send_message(
