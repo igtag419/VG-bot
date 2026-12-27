@@ -117,14 +117,14 @@ class SetupHome(ui.View):
 
 class StatsChannelView(ui.View):
     def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.channel_select(placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de estadísticas", channel_types=[discord.ChannelType.text])
     async def choose(self, interaction, select):
         self.db.save_settings(self.guild_id, stats_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de estadísticas guardado: {select.values[0].mention}", ephemeral=True)
 
 
 class AnnouncementSetupView(ui.View):
     def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.channel_select(placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de anuncios", channel_types=[discord.ChannelType.text], row=0)
     async def choose_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, announcement_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de anuncios guardado: {select.values[0].mention}", ephemeral=True)
     @ui.button(label="Seleccionar roles mencionados", style=discord.ButtonStyle.secondary, row=1)
@@ -134,10 +134,10 @@ class AnnouncementSetupView(ui.View):
 
 class EventSetupView(ui.View):
     def __init__(self, db, guild_id): super().__init__(timeout=180); self.db=db; self.guild_id=guild_id
-    @ui.channel_select(placeholder="Canal donde se anuncia al programar", channel_types=[discord.ChannelType.text], row=0)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal donde se anuncia al programar", channel_types=[discord.ChannelType.text], row=0)
     async def schedule_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, event_schedule_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de cronograma guardado: {select.values[0].mention}", ephemeral=True)
-    @ui.channel_select(placeholder="Canal del recordatorio 4 horas antes", channel_types=[discord.ChannelType.text], row=1)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal del recordatorio 4 horas antes", channel_types=[discord.ChannelType.text], row=1)
     async def event_channel(self, interaction, select):
         self.db.save_settings(self.guild_id, event_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de recordatorios guardado: {select.values[0].mention}", ephemeral=True)
     @ui.button(label="Roles que se mencionarán", style=discord.ButtonStyle.secondary, row=2)
@@ -166,7 +166,7 @@ class WelcomeSetupView(ui.View):
     async def edit_message(self, interaction, button):
         settings=self.db.get_settings(self.guild_id)
         await interaction.response.send_modal(WelcomeMessageModal(self.db, self.guild_id, settings.get("welcome_message") or "Bienvenido a la vanguardia, por favor, para ser incorporado correctamente, vaya al canal de tickets/soporte y solicite la formación básica, atentamente Comando Viper, gracias."))
-    @ui.channel_select(placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
+    @ui.select(cls=ui.ChannelSelect, placeholder="Canal de tickets/soporte", channel_types=[discord.ChannelType.text], row=1)
     async def support_channel(self, interaction, select): self.db.save_settings(self.guild_id, support_channel_id=str(select.values[0].id)); await interaction.response.send_message(f"Canal de soporte guardado: {select.values[0].mention}", ephemeral=True)
 
 

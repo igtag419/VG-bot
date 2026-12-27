@@ -81,19 +81,43 @@ async def scheduled_event_worker():
                 if not item.get("schedule_sent"):
                     channel = guild.get_channel(int(item["schedule_channel_id"]))
                     if channel:
-                        await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], schedule_sent=True)
                 if not item.get("reminder_sent") and now < event_at and now >= event_at - timedelta(hours=4):
                     channel = guild.get_channel(int(item["event_channel_id"]))
                     if channel:
-                        await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True)
+                        db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], reminder_sent=True)
                 if now >= event_at:
                     db.mark_event_stage(item["id"], completed=True)
             except Exception:
                 log.exception("Error procesando evento programado %s", item.get("id"))
+        # Elimina publicaciones vencidas de forma persistente, incluso tras reinicios de Railway.
+        for deletion in db.due_message_deletions(now.isoformat()):
+            try:
+                guild = bot.get_guild(int(deletion["guild_id"]))
+                if guild is None:
+                    continue
+                channel = guild.get_channel(int(deletion["channel_id"]))
+                if channel is None:
+                    continue
+                try:
+                    message = await channel.fetch_message(int(deletion["message_id"]))
+                    await message.delete()
+                except discord.NotFound:
+                    # Ya no existe: se limpia de la cola sin volver a intentarlo.
+                    pass
+                except discord.Forbidden:
+                    # Se conserva para reintentar si se corrigen los permisos del bot.
+                    log.warning("Sin permiso para borrar el mensaje %s; se reintentará.", deletion["message_id"])
+                    continue
+                db.remove_message_deletion(deletion["message_id"])
+            except Exception:
+                log.exception("No se pudo eliminar el mensaje programado %s", deletion.get("message_id"))
     except Exception:
-        log.exception("No se pudieron consultar los eventos programados")
+        log.exception("No se pudieron consultar los eventos programados o las eliminaciones")
 
 
 @scheduled_event_worker.before_loop
@@ -275,8 +299,9 @@ async def evento(interaction: discord.Interaction, titulo: app_commands.Range[st
         await interaction.response.send_message("La fecha del evento debe estar en el futuro.", ephemeral=True); return
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        await publish_event_message(channel, interaction.guild, titulo, mensaje, event_at, settings)
-        await interaction.followup.send(f"Evento publicado correctamente en {channel.mention}.", ephemeral=True)
+        posted = await publish_event_message(channel, interaction.guild, titulo, mensaje, event_at, settings)
+        db.schedule_message_deletion(interaction.guild_id, channel.id, posted.id, (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat())
+        await interaction.followup.send(f"Evento publicado correctamente en {channel.mention}. El mensaje se eliminará automáticamente dentro de 12 horas.", ephemeral=True)
     except Exception:
         log.exception("Error publicando evento")
         await interaction.followup.send("No se pudo publicar el evento. Comprueba los permisos del bot en ese canal.", ephemeral=True)
@@ -306,11 +331,13 @@ async def programar_evento(interaction: discord.Interaction, titulo: app_command
         saved = db.create_scheduled_event(interaction.guild_id, interaction.user.id, titulo, mensaje, event_at.astimezone(timezone.utc).isoformat(), schedule_channel.id, event_channel.id, [str(r.id) for r in event_roles(interaction.guild, settings)])
         if not saved:
             raise RuntimeError("Supabase no devolvió el evento creado")
-        await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+        schedule_post = await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+        db.schedule_message_deletion(interaction.guild_id, schedule_channel.id, schedule_post.id, (event_at + timedelta(hours=12)).isoformat())
         db.mark_event_stage(saved["id"], schedule_sent=True)
         # Si quedan cuatro horas o menos, el recordatorio se publica al programarlo; no se espera ni se duplica.
         if datetime.now(timezone.utc) >= event_at.astimezone(timezone.utc) - timedelta(hours=4):
-            await publish_event_message(event_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+            reminder_post = await publish_event_message(event_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True)
+            db.schedule_message_deletion(interaction.guild_id, event_channel.id, reminder_post.id, (event_at + timedelta(hours=12)).isoformat())
             db.mark_event_stage(saved["id"], reminder_sent=True)
         await interaction.followup.send(f"Evento programado. Publicación inicial: {schedule_channel.mention}. Recordatorio: {event_channel.mention} cuando falten 4 horas.", ephemeral=True)
     except Exception:

@@ -49,3 +49,15 @@ Comandos nuevos:
 - /mis-eventos-programados: consulta eventos futuros pendientes.
 
 El bot debe permanecer encendido en Railway para ejecutar los recordatorios. Usa una sola réplica del servicio para evitar procesos de comprobación duplicados.
+
+
+ACTUALIZACIÓN: ELIMINACIÓN AUTOMÁTICA DE EVENTOS
+1. En Supabase > SQL Editor, ejecuta UNA SOLA VEZ el archivo sql/03_eliminacion_automatica.sql.
+2. Sustituye en GitHub los archivos del proyecto por los de este ZIP.
+3. Espera a que Railway termine el despliegue. No cambies las variables de entorno.
+
+Los mensajes publicados con /evento se eliminan 12 horas después de publicarse.
+En /programar-evento, tanto la publicación inicial del cronograma como el recordatorio
+de cuatro horas antes se eliminan 12 horas después de la hora de inicio del evento.
+La cola de borrado queda guardada en Supabase, por lo que sobrevive a reinicios de Railway.
+El bot revisa la cola cada 30 segundos. Necesita permiso para Gestionar mensajes en ambos canales.

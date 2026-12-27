@@ -52,3 +52,16 @@ class Database:
         from datetime import datetime, timezone
         response = self.client.table("scheduled_events").select("*").eq("guild_id", str(guild_id)).eq("completed", False).gte("event_at", datetime.now(timezone.utc).isoformat()).order("event_at").limit(limit).execute()
         return response.data or []
+    def schedule_message_deletion(self, guild_id: int, channel_id: int, message_id: int, delete_at: str):
+        return self.client.table("event_message_deletions").upsert({
+            "guild_id": str(guild_id), "channel_id": str(channel_id),
+            "message_id": str(message_id), "delete_at": delete_at,
+        }, on_conflict="message_id").execute()
+
+    def due_message_deletions(self, now_iso: str):
+        response = self.client.table("event_message_deletions").select("*").lte("delete_at", now_iso).order("delete_at").limit(100).execute()
+        return response.data or []
+
+    def remove_message_deletion(self, message_id: str):
+        return self.client.table("event_message_deletions").delete().eq("message_id", str(message_id)).execute()
+
