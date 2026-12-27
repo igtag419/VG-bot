@@ -6,8 +6,8 @@ from discord import app_commands
 from discord.ext import commands, tasks
 from .config import DISCORD_TOKEN, LOGO_PATH, BRAND_NAME, BRAND_SIGNATURE, validate_config
 from .database import Database
-from .views import SetupHome, is_config_admin
-from .graphics import monthly_chart, announcement_card, event_card
+from .views import SetupHome, DocumentOpenView, is_config_admin
+from .graphics import monthly_chart, announcement_pages, event_pages
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s | %(levelname)s | %(name)s | %(message)s")
 log = logging.getLogger("vanguardia")
@@ -57,10 +57,10 @@ async def publish_event_message(channel, guild, title, description, settings, sc
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
     # En Discord se publica únicamente el ping y el cartel adjunto: sin embed
     # duplicado, miniatura ni texto repetido fuera de la imagen.
-    card = event_card(title, description, scheduled=scheduled)
+    pages = event_pages(title, description, scheduled=scheduled)
     return await channel.send(
         content=content,
-        file=discord.File(card, filename="evento_vanguardia.png"),
+        view=DocumentOpenView(pages, "evento_vanguardia.png"),
         allowed_mentions=allowed,
     )
 
@@ -262,22 +262,12 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
     # Solo se envían las menciones configuradas y el cartel vertical adjunto.
     # El texto íntegro del anuncio está renderizado dentro de la imagen.
-    card = announcement_card(titulo, mensaje)
-
-    # Discord renders normal URLs as clickable links. Event URLs are clickable too;
-    # the calendar reaction is a visual cue, not an RSVP action.
-    import re
-    event_link = bool(re.search(r"(discord\.com/events/|discord\.gg/)", mensaje, re.I))
+    pages = announcement_pages(titulo, mensaje)
     content = mentions if mentions else None
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        posted = await channel.send(content=content, file=discord.File(card, filename="comunicado_vanguardia.png"), allowed_mentions=allowed)
-        if event_link:
-            try:
-                await posted.add_reaction("📅")
-            except discord.HTTPException:
-                pass
-        await interaction.followup.send(f"Comunicado publicado correctamente en {channel.mention}.", ephemeral=True)
+        await channel.send(content=content, view=DocumentOpenView(pages, "comunicado_vanguardia.png"), allowed_mentions=allowed)
+        await interaction.followup.send(f"Comunicado publicado correctamente en {channel.mention}. Los lectores podrán abrirlo y pasar las páginas de forma privada.", ephemeral=True)
     except Exception:
         log.exception("Error publicando anuncio")
         await interaction.followup.send("No se pudo publicar el anuncio. Comprueba los permisos del bot en el canal.", ephemeral=True)

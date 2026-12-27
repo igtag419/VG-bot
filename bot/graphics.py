@@ -203,3 +203,37 @@ def event_card(title: str, message: str, scheduled: bool = False) -> io.BytesIO:
     draw.text((margin, footer_y + 30), BRAND_SIGNATURE, font=footer_font, fill="#d8c17a")
     return _save(canvas)
 
+
+
+def _paginate_text(text: str, width: int, font, max_lines: int):
+    scratch = Image.new("RGB", (width, 100), "#17191d")
+    draw = ImageDraw.Draw(scratch)
+    lines = _wrap(draw, text, font, width)
+    return ["\n".join(lines[i:i + max_lines]) for i in range(0, len(lines), max_lines)] or [""]
+
+
+def announcement_pages(title: str, message: str):
+    """Return fixed-typography portrait pages; overflow continues on its own page."""
+    width, margin = 1100, 88
+    body_font = _font(66)
+    chunks = _paginate_text(message, width - 2 * margin, body_font, 13)
+    total = len(chunks)
+    pages = []
+    for index, chunk in enumerate(chunks, 1):
+        page_title = title if index == 1 else f"{title} · CONTINUACIÓN"
+        card = announcement_card(page_title, chunk)
+        pages.append(card.getvalue())
+    return pages
+
+
+def event_pages(title: str, message: str, scheduled: bool = False):
+    """Return fixed-typography landscape pages; each page preserves the full copy."""
+    width, margin = 2200, 145
+    body_font = _font(70)
+    chunks = _paginate_text(message, width - 2 * margin, body_font, 7)
+    pages = []
+    for index, chunk in enumerate(chunks, 1):
+        page_title = title if index == 1 else f"{title} · CONTINUACIÓN"
+        card = event_card(page_title, chunk, scheduled=scheduled)
+        pages.append(card.getvalue())
+    return pages

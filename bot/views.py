@@ -199,3 +199,64 @@ class AdminRolesView(ui.View):
     @ui.button(label="Seleccionar roles administradores", style=discord.ButtonStyle.secondary)
     async def choose(self, interaction, button):
         await interaction.response.send_message("Selecciona los roles que podrán administrar el bot.", view=RolePickerView(self.db, interaction.guild, "admin_role_ids", "Roles administradores"), ephemeral=True)
+
+
+class DocumentOpenView(ui.View):
+    """Public entry button; each reader receives a private, independently navigable copy."""
+    def __init__(self, pages, filename: str):
+        super().__init__(timeout=7 * 24 * 60 * 60)
+        self.pages = pages
+        self.filename = filename
+
+    @ui.button(label="Abrir documento", emoji="📖", style=discord.ButtonStyle.primary)
+    async def open_document(self, interaction: discord.Interaction, button: ui.Button):
+        view = PrivateDocumentView(self.pages, self.filename, interaction.user.id, 0)
+        await interaction.response.send_message(
+            content=view.status(),
+            file=discord.File(__import__("io").BytesIO(self.pages[0]), filename=self.filename),
+            view=view,
+            ephemeral=True,
+        )
+
+
+class PrivateDocumentView(ui.View):
+    """Paginator bound to one user and one ephemeral message; never edits the public post."""
+    def __init__(self, pages, filename: str, owner_id: int, page: int = 0):
+        super().__init__(timeout=15 * 60)
+        self.pages, self.filename, self.owner_id, self.page = pages, filename, owner_id, page
+        self._refresh()
+
+    def status(self):
+        return f"📄 **Página {self.page + 1} de {len(self.pages)}**"
+
+    async def interaction_check(self, interaction: discord.Interaction):
+        if interaction.user.id != self.owner_id:
+            await interaction.response.send_message("Este documento pertenece a otra persona. Pulsa «Abrir documento» para obtener tu propia copia.", ephemeral=True)
+            return False
+        return True
+
+    def _refresh(self):
+        self.clear_items()
+        previous = ui.Button(label="Anterior", emoji="◀️", style=discord.ButtonStyle.secondary, disabled=self.page == 0)
+        following = ui.Button(label="Siguiente", emoji="▶️", style=discord.ButtonStyle.primary, disabled=self.page >= len(self.pages) - 1)
+        previous.callback = self._previous
+        following.callback = self._next
+        self.add_item(previous)
+        self.add_item(following)
+
+    async def _show_page(self, interaction):
+        import io
+        self._refresh()
+        await interaction.response.edit_message(
+            content=self.status(),
+            attachments=[discord.File(io.BytesIO(self.pages[self.page]), filename=self.filename)],
+            view=self,
+        )
+
+    async def _previous(self, interaction):
+        self.page = max(0, self.page - 1)
+        await self._show_page(interaction)
+
+    async def _next(self, interaction):
+        self.page = min(len(self.pages) - 1, self.page + 1)
+        await self._show_page(interaction)

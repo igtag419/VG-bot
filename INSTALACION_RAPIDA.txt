@@ -69,3 +69,6 @@ ACTUALIZACIÓN: REGIÓN HORARIA Y MENSAJES DE CRONOGRAMA
 - /evento ya no solicita fecha/hora.
 - /programar-evento interpreta la fecha/hora en la región seleccionada.
 - El cronograma publica el cartel y, en un segundo mensaje, la hora dinámica de Discord.
+
+ANUNCIOS Y EVENTOS PAGINADOS
+Los anuncios y eventos ahora publican los pings y un botón «Abrir documento». Cada persona abre una copia privada y usa Anterior/Siguiente. La navegación de una persona no modifica la de los demás. No requiere SQL nuevo.

@@ -139,3 +139,7 @@ Comandos: `/evento`, `/programar-evento` y `/mis-eventos-programados`. La fecha 
 En `/setup` → `Eventos` puedes elegir la región horaria que se utilizará para interpretar la fecha y hora de `/programar-evento`. La selección se guarda en la columna `guild_settings.timezone` ya existente; no requiere una migración SQL adicional.
 
 `/evento` publica una convocatoria sin fecha ni hora. Los eventos programados publican en el canal de cronograma dos mensajes: el cartel con el texto del organizador y un mensaje separado con marcas de tiempo de Discord (`<t:...:F>` y `<t:...:R>`), que cada miembro ve adaptadas a su zona horaria. El recordatorio del canal de eventos tampoco incluye fecha ni hora.
+
+## Documentos paginados (anuncios y eventos)
+
+Los anuncios y eventos se publican con los pings configurados y un botón **Abrir documento**. Cada miembro abre una copia efímera privada del documento y puede avanzar o retroceder páginas sin modificar la vista de otros miembros. La tipografía se mantiene fija; el texto sobrante se distribuye en páginas adicionales.
