@@ -1,4 +1,5 @@
 import logging
+import asyncio
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 import discord
@@ -57,7 +58,8 @@ async def publish_event_message(channel, guild, title, description, settings, sc
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
     # En Discord se publica únicamente el ping y el cartel adjunto: sin embed
     # duplicado, miniatura ni texto repetido fuera de la imagen.
-    pages = event_pages(title, description, scheduled=scheduled)
+    # Pillow puede tardar al componer carteles largos; no bloquear el event loop de Discord.
+    pages = await asyncio.to_thread(event_pages, title, description, scheduled)
     return await channel.send(
         content=content,
         view=DocumentOpenView(pages, "evento_vanguardia.png"),
@@ -260,12 +262,12 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
 
     mentions = " ".join(role.mention for role in roles)
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
-    # Solo se envían las menciones configuradas y el cartel vertical adjunto.
-    # El texto íntegro del anuncio está renderizado dentro de la imagen.
-    pages = announcement_pages(titulo, mensaje)
+    # Confirmar la interacción ANTES de generar imágenes: Discord exige respuesta inicial
+    # en pocos segundos. La composición pesada se ejecuta en un hilo aparte.
     content = mentions if mentions else None
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
+        pages = await asyncio.to_thread(announcement_pages, titulo, mensaje)
         await channel.send(content=content, view=DocumentOpenView(pages, "comunicado_vanguardia.png"), allowed_mentions=allowed)
         await interaction.followup.send(f"Comunicado publicado correctamente en {channel.mention}. Los lectores podrán abrirlo y pasar las páginas de forma privada.", ephemeral=True)
     except Exception:
