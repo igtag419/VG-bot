@@ -133,18 +133,20 @@ def _save(canvas):
 
 def announcement_card(title: str, message: str) -> io.BytesIO:
     """Vertical black-and-gold announcement sheet with large, readable, untruncated copy."""
-    width = 1400
-    margin = 112
-    label_font, title_font, body_font, footer_font = _font(30, True), _font(70, True), _font(52), _font(27)
+    # Narrower portrait canvas + larger fixed fonts: long copy increases canvas height,
+    # never reduces typography to fit a fixed poster size.
+    width = 1100
+    margin = 88
+    label_font, title_font, body_font, footer_font = _font(34, True), _font(86, True), _font(66), _font(30)
     scratch = Image.new("RGB", (width, 100), "#17191d")
     measure = ImageDraw.Draw(scratch)
     title_lines = _wrap(measure, title, title_font, width - 2 * margin)
     body_lines = _wrap(measure, message, body_font, width - 2 * margin)
-    title_line_h, body_line_h = 90, 76
-    top = 100
-    body_start = top + 190 + len(title_lines) * title_line_h
-    footer_y = body_start + len(body_lines) * body_line_h + 115
-    height = max(1750, footer_y + 125)
+    title_line_h, body_line_h = 108, 94
+    top = 110
+    body_start = top + 210 + len(title_lines) * title_line_h
+    footer_y = body_start + len(body_lines) * body_line_h + 135
+    height = max(1900, footer_y + 150)
     canvas, draw = _background(width, height)
     draw.text((margin, top), BRAND_NAME.upper(), font=label_font, fill="#d8c17a")
     draw.line((margin, top + 55, width - margin, top + 55), fill="#a88c42", width=3)
@@ -165,19 +167,21 @@ def announcement_card(title: str, message: str) -> io.BytesIO:
 
 def event_card(title: str, message: str, scheduled: bool = False) -> io.BytesIO:
     """Large horizontal black-and-gold event sheet; all copy stays readable and visible."""
-    width = 2000
-    margin = 130
-    label_font, title_font = _font(32, True), _font(78, True)
-    body_font, footer_font = _font(50), _font(27)
+    # Wide landscape event canvas. Font sizes remain fixed regardless of copy length;
+    # only the canvas height grows when additional lines are needed.
+    width = 2200
+    margin = 145
+    label_font, title_font = _font(38, True), _font(104, True)
+    body_font, footer_font = _font(70), _font(32)
     scratch = Image.new("RGB", (width, 100), "#17191d")
     measure = ImageDraw.Draw(scratch)
     title_lines = _wrap(measure, title, title_font, width - 2 * margin)
     body_lines = _wrap(measure, message, body_font, width - 2 * margin)
     top = 95
     title_start = 255
-    title_line_h = 92
-    body_top = title_start + len(title_lines) * title_line_h + 70
-    body_line_h = 76
+    title_line_h = 126
+    body_top = title_start + len(title_lines) * title_line_h + 85
+    body_line_h = 102
     body_height = len(body_lines) * body_line_h
     footer_y = body_top + body_height + 100
     height = max(1120, footer_y + 140)
