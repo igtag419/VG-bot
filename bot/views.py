@@ -107,6 +107,7 @@ class SetupHome(ui.View):
         embed.add_field(name="Recordatorios de eventos", value=channel(s.get("event_channel_id")))
         embed.add_field(name="Roles de eventos", value=self._roles(s.get("event_role_ids")), inline=False)
         embed.add_field(name="Oficiales autorizados", value=self._roles(s.get("event_officer_role_ids")), inline=False)
+        embed.add_field(name="Región horaria de eventos", value=s.get("timezone") or "Europe/Madrid", inline=False)
         embed.add_field(name="Canal de soporte", value=channel(s.get("support_channel_id")))
         embed.add_field(name="Roles administradores", value=self._roles(s.get("admin_role_ids")), inline=False)
         await interaction.response.send_message(embed=embed, ephemeral=True)
@@ -146,6 +147,29 @@ class EventSetupView(ui.View):
     @ui.button(label="Oficiales autorizados", style=discord.ButtonStyle.secondary, row=2)
     async def officers(self, interaction, button):
         await interaction.response.send_message("Selecciona los rangos que podrán utilizar /evento y /programar-evento.", view=RolePickerView(self.db, interaction.guild, "event_officer_role_ids", "Oficiales autorizados"), ephemeral=True)
+    @ui.select(placeholder="Región horaria para programar eventos", row=3, options=[
+        discord.SelectOption(label="España peninsular · Madrid", value="Europe/Madrid"),
+        discord.SelectOption(label="Canarias", value="Atlantic/Canary"),
+        discord.SelectOption(label="Argentina · Buenos Aires", value="America/Argentina/Buenos_Aires"),
+        discord.SelectOption(label="México · Ciudad de México", value="America/Mexico_City"),
+        discord.SelectOption(label="Colombia · Bogotá", value="America/Bogota"),
+        discord.SelectOption(label="Chile · Santiago", value="America/Santiago"),
+        discord.SelectOption(label="Perú · Lima", value="America/Lima"),
+        discord.SelectOption(label="Venezuela · Caracas", value="America/Caracas"),
+        discord.SelectOption(label="Uruguay · Montevideo", value="America/Montevideo"),
+        discord.SelectOption(label="Brasil · São Paulo", value="America/Sao_Paulo"),
+        discord.SelectOption(label="Estados Unidos · Nueva York", value="America/New_York"),
+        discord.SelectOption(label="Estados Unidos · Los Ángeles", value="America/Los_Angeles"),
+        discord.SelectOption(label="Reino Unido · Londres", value="Europe/London"),
+        discord.SelectOption(label="Francia · París", value="Europe/Paris"),
+        discord.SelectOption(label="UTC", value="UTC"),
+    ])
+    async def timezone_select(self, interaction: discord.Interaction, select: ui.Select):
+        from zoneinfo import ZoneInfo
+        timezone_name = select.values[0]
+        ZoneInfo(timezone_name)
+        self.db.save_settings(self.guild_id, timezone=timezone_name)
+        await interaction.response.send_message(f"Región horaria guardada: **{timezone_name}**. Las fechas introducidas en /programar-evento se interpretarán con esta región.", ephemeral=True)
 
 
 class WelcomeMessageModal(ui.Modal, title="Editar mensaje de bienvenida"):

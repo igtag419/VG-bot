@@ -61,3 +61,11 @@ En /programar-evento, tanto la publicación inicial del cronograma como el recor
 de cuatro horas antes se eliminan 12 horas después de la hora de inicio del evento.
 La cola de borrado queda guardada en Supabase, por lo que sobrevive a reinicios de Railway.
 El bot revisa la cola cada 30 segundos. Necesita permiso para Gestionar mensajes en ambos canales.
+
+
+ACTUALIZACIÓN: REGIÓN HORARIA Y MENSAJES DE CRONOGRAMA
+- No ejecutar SQL adicional: se reutiliza guild_settings.timezone.
+- En Discord: /setup > Eventos > Región horaria para programar eventos.
+- /evento ya no solicita fecha/hora.
+- /programar-evento interpreta la fecha/hora en la región seleccionada.
+- El cronograma publica el cartel y, en un segundo mensaje, la hora dinámica de Discord.

@@ -132,3 +132,10 @@ vanguardia_bot/
 Ejecuta `sql/02_eventos.sql` una sola vez después del esquema inicial. En `/setup` > `Eventos`, configura el canal de cronograma (publicación inmediata al programar), el canal de eventos (recordatorio automático cuatro horas antes), los roles mencionados y los rangos de oficiales autorizados.
 
 Comandos: `/evento`, `/programar-evento` y `/mis-eventos-programados`. La fecha se introduce como `AAAA-MM-DD HH:MM` en la zona `Europe/Madrid` (o la zona horaria configurada en el servidor). El servicio de Railway debe permanecer activo y ejecutarse con una sola réplica.
+
+
+## Región horaria y formato de eventos
+
+En `/setup` → `Eventos` puedes elegir la región horaria que se utilizará para interpretar la fecha y hora de `/programar-evento`. La selección se guarda en la columna `guild_settings.timezone` ya existente; no requiere una migración SQL adicional.
+
+`/evento` publica una convocatoria sin fecha ni hora. Los eventos programados publican en el canal de cronograma dos mensajes: el cartel con el texto del organizador y un mensaje separado con marcas de tiempo de Discord (`<t:...:F>` y `<t:...:R>`), que cada miembro ve adaptadas a su zona horaria. El recordatorio del canal de eventos tampoco incluye fecha ni hora.

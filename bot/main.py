@@ -48,23 +48,7 @@ def event_roles(guild: discord.Guild, settings: dict, role_ids=None):
     return roles
 
 
-def event_embed(title: str, message: str, event_at: datetime, scheduled: bool = False):
-    embed = discord.Embed(
-        title=title,
-        description=message,
-        color=0xC6A84A,
-    )
-    embed.add_field(
-        name="FECHA Y HORA",
-        value=f"<t:{int(event_at.timestamp())}:F>\n<t:{int(event_at.timestamp())}:R>",
-        inline=False,
-    )
-    embed.set_author(name=f"{BRAND_NAME} · {'CRONOGRAMA OFICIAL' if scheduled else 'CONVOCATORIA OFICIAL'}")
-    embed.set_footer(text=BRAND_SIGNATURE)
-    return embed
-
-
-async def publish_event_message(channel, guild, title, description, event_at, settings, scheduled=False, role_ids=None):
+async def publish_event_message(channel, guild, title, description, settings, scheduled=False, role_ids=None):
     # La misma selección de roles se aplica a eventos inmediatos y a las dos
     # publicaciones de un evento programado. En los programados se conserva
     # la selección guardada al crearlos.
@@ -73,11 +57,19 @@ async def publish_event_message(channel, guild, title, description, event_at, se
     allowed = discord.AllowedMentions(everyone=False, users=False, roles=roles, replied_user=False)
     # En Discord se publica únicamente el ping y el cartel adjunto: sin embed
     # duplicado, miniatura ni texto repetido fuera de la imagen.
-    card = event_card(title, description, event_at, scheduled=scheduled)
+    card = event_card(title, description, scheduled=scheduled)
     return await channel.send(
         content=content,
         file=discord.File(card, filename="evento_vanguardia.png"),
         allowed_mentions=allowed,
+    )
+
+
+async def publish_schedule_time_message(channel, event_at: datetime):
+    """Segundo mensaje del cronograma: Discord adapta la hora a la zona local de cada miembro."""
+    timestamp = int(event_at.timestamp())
+    return await channel.send(
+        f"🕒 **FECHA Y HORA DEL EVENTO**\n<t:{timestamp}:F>\n<t:{timestamp}:R>"
     )
 
 
@@ -99,13 +91,15 @@ async def scheduled_event_worker():
                 if not item.get("schedule_sent"):
                     channel = guild.get_channel(int(item["schedule_channel_id"]))
                     if channel:
-                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True, role_ids=item.get("role_ids"))
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], settings, scheduled=True, role_ids=item.get("role_ids"))
                         db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
+                        time_post = await publish_schedule_time_message(channel, event_at)
+                        db.schedule_message_deletion(guild.id, channel.id, time_post.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], schedule_sent=True)
                 if not item.get("reminder_sent") and now < event_at and now >= event_at - timedelta(hours=4):
                     channel = guild.get_channel(int(item["event_channel_id"]))
                     if channel:
-                        posted = await publish_event_message(channel, guild, item["title"], item["description"], event_at, settings, scheduled=True, role_ids=item.get("role_ids"))
+                        posted = await publish_event_message(channel, guild, item["title"], item["description"], settings, scheduled=True, role_ids=item.get("role_ids"))
                         db.schedule_message_deletion(guild.id, channel.id, posted.id, (event_at + timedelta(hours=12)).isoformat())
                         db.mark_event_stage(item["id"], reminder_sent=True)
                 if now >= event_at:
@@ -290,8 +284,8 @@ async def anuncio(interaction: discord.Interaction, titulo: app_commands.Range[s
 
 @bot.tree.command(name="evento", description="Publica un evento oficial de La Vanguardia")
 @app_commands.guild_only()
-@app_commands.describe(titulo="Título del evento", mensaje="Descripción e información del evento", fecha_hora="Fecha y hora: AAAA-MM-DD HH:MM, hora de Madrid")
-async def evento(interaction: discord.Interaction, titulo: app_commands.Range[str, 1, 200], mensaje: app_commands.Range[str, 1, 3500], fecha_hora: str):
+@app_commands.describe(titulo="Título del evento", mensaje="Descripción e información del evento")
+async def evento(interaction: discord.Interaction, titulo: app_commands.Range[str, 1, 200], mensaje: app_commands.Range[str, 1, 3500]):
     settings = db.get_settings(interaction.guild_id)
     if not isinstance(interaction.user, discord.Member) or not has_event_permission(interaction.user, settings):
         await interaction.response.send_message("No tienes un rol de oficial autorizado para publicar eventos.", ephemeral=True); return
@@ -299,18 +293,11 @@ async def evento(interaction: discord.Interaction, titulo: app_commands.Range[st
     channel = interaction.guild.get_channel(int(channel_id)) if channel_id else None
     if channel is None:
         await interaction.response.send_message("Configura primero el canal de eventos en /setup → Eventos.", ephemeral=True); return
-    try:
-        tz = ZoneInfo(settings.get("timezone") or "Europe/Madrid")
-        event_at = datetime.strptime(fecha_hora, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
-    except ValueError:
-        await interaction.response.send_message("Formato incorrecto. Usa AAAA-MM-DD HH:MM, por ejemplo 2027-01-05 19:30.", ephemeral=True); return
-    if event_at <= datetime.now(timezone.utc):
-        await interaction.response.send_message("La fecha del evento debe estar en el futuro.", ephemeral=True); return
     await interaction.response.defer(ephemeral=True, thinking=True)
     try:
-        posted = await publish_event_message(channel, interaction.guild, titulo, mensaje, event_at, settings)
+        posted = await publish_event_message(channel, interaction.guild, titulo, mensaje, settings)
         db.schedule_message_deletion(interaction.guild_id, channel.id, posted.id, (datetime.now(timezone.utc) + timedelta(hours=12)).isoformat())
-        await interaction.followup.send(f"Evento publicado correctamente en {channel.mention}. El mensaje se eliminará automáticamente dentro de 12 horas.", ephemeral=True)
+        await interaction.followup.send(f"Evento publicado correctamente en {channel.mention}. No se muestra fecha ni hora y el mensaje se eliminará automáticamente dentro de 12 horas.", ephemeral=True)
     except Exception:
         log.exception("Error publicando evento")
         await interaction.followup.send("No se pudo publicar el evento. Comprueba los permisos del bot en ese canal.", ephemeral=True)
@@ -318,7 +305,7 @@ async def evento(interaction: discord.Interaction, titulo: app_commands.Range[st
 
 @bot.tree.command(name="programar-evento", description="Programa un evento y sus dos publicaciones automáticas")
 @app_commands.guild_only()
-@app_commands.describe(titulo="Título del evento", mensaje="Descripción e información del evento", fecha_hora="Fecha y hora: AAAA-MM-DD HH:MM, hora de Madrid")
+@app_commands.describe(titulo="Título del evento", mensaje="Descripción e información del evento", fecha_hora="Fecha y hora: AAAA-MM-DD HH:MM, según la región configurada en /setup")
 async def programar_evento(interaction: discord.Interaction, titulo: app_commands.Range[str, 1, 200], mensaje: app_commands.Range[str, 1, 3500], fecha_hora: str):
     settings = db.get_settings(interaction.guild_id)
     if not isinstance(interaction.user, discord.Member) or not has_event_permission(interaction.user, settings):
@@ -332,7 +319,7 @@ async def programar_evento(interaction: discord.Interaction, titulo: app_command
         tz = ZoneInfo(settings.get("timezone") or "Europe/Madrid")
         event_at = datetime.strptime(fecha_hora, "%Y-%m-%d %H:%M").replace(tzinfo=tz)
     except ValueError:
-        await interaction.response.send_message("Formato incorrecto. Usa AAAA-MM-DD HH:MM, por ejemplo 2027-01-05 19:30.", ephemeral=True); return
+        await interaction.response.send_message("Formato incorrecto. Usa AAAA-MM-DD HH:MM, por ejemplo 2027-01-05 19:30 en la región configurada en /setup → Eventos.", ephemeral=True); return
     if event_at <= datetime.now(timezone.utc):
         await interaction.response.send_message("La fecha del evento debe estar en el futuro.", ephemeral=True); return
     await interaction.response.defer(ephemeral=True, thinking=True)
@@ -340,12 +327,14 @@ async def programar_evento(interaction: discord.Interaction, titulo: app_command
         saved = db.create_scheduled_event(interaction.guild_id, interaction.user.id, titulo, mensaje, event_at.astimezone(timezone.utc).isoformat(), schedule_channel.id, event_channel.id, [str(r.id) for r in event_roles(interaction.guild, settings)])
         if not saved:
             raise RuntimeError("Supabase no devolvió el evento creado")
-        schedule_post = await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True, role_ids=saved.get("role_ids"))
+        schedule_post = await publish_event_message(schedule_channel, interaction.guild, titulo, mensaje, settings, scheduled=True, role_ids=saved.get("role_ids"))
         db.schedule_message_deletion(interaction.guild_id, schedule_channel.id, schedule_post.id, (event_at + timedelta(hours=12)).isoformat())
+        time_post = await publish_schedule_time_message(schedule_channel, event_at)
+        db.schedule_message_deletion(interaction.guild_id, schedule_channel.id, time_post.id, (event_at + timedelta(hours=12)).isoformat())
         db.mark_event_stage(saved["id"], schedule_sent=True)
         # Si quedan cuatro horas o menos, el recordatorio se publica al programarlo; no se espera ni se duplica.
         if datetime.now(timezone.utc) >= event_at.astimezone(timezone.utc) - timedelta(hours=4):
-            reminder_post = await publish_event_message(event_channel, interaction.guild, titulo, mensaje, event_at, settings, scheduled=True, role_ids=saved.get("role_ids"))
+            reminder_post = await publish_event_message(event_channel, interaction.guild, titulo, mensaje, settings, scheduled=True, role_ids=saved.get("role_ids"))
             db.schedule_message_deletion(interaction.guild_id, event_channel.id, reminder_post.id, (event_at + timedelta(hours=12)).isoformat())
             db.mark_event_stage(saved["id"], reminder_sent=True)
         await interaction.followup.send(f"Evento programado. Publicación inicial: {schedule_channel.mention}. Recordatorio: {event_channel.mention} cuando falten 4 horas.", ephemeral=True)
